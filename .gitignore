@@ -1,0 +1,17 @@
+# MIMIC-CXR is credentialed data: never commit images, reports, embeddings or per-study files
+*.npz
+*.npy
+*.jpg
+*.jpeg
+*.png
+*.dcm
+*_data.csv
+# model weights and caches
+*.tar
+*.pth
+*.pt
+*.safetensors
+cxr-clip/
+__pycache__/
+.pytest_cache/
+.venv/

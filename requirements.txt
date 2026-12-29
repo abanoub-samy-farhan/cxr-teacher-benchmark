@@ -1,0 +1,11 @@
+numpy
+# exporters
+pandas
+torch
+torchvision
+transformers
+huggingface_hub
+pillow
+omegaconf
+# tests
+pytest
