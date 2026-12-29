@@ -2,11 +2,9 @@
 
 A benchmark for choosing teachers in **multi-teacher knowledge distillation** for chest X-ray image–report retrieval.
 
-It answers one question before any training is done: **which model adds the most when it is paired with BioViL-T?**
+It works from saved embeddings.
 
-It works from saved embeddings. The scoring uses only NumPy, needs no GPU, and trains nothing.
-
-**Contents:** [Why](#why-this-exists) · [Results so far](#results-so-far) · [How it works](#how-it-works) · [What is measured](#what-is-measured) · [Reading the verdict](#reading-the-verdict) · [Run it](#run-it) · [Add a teacher](#add-a-new-teacher) · [Files](#files) · [Limits](#limits) · [Data rules](#data-rules) · [References](#references)
+**Contents:** [Why](#why-this-exists) · [Results](#results) · [How it works](#how-it-works) · [What is measured](#what-is-measured) · [Reading the verdict](#reading-the-verdict) · [Run it](#run-it) · [Add a teacher](#add-a-new-teacher) · [Files](#files) · [Limits](#limits) · [Data rules](#data-rules) · [References](#references)
 
 ## Why this exists
 
@@ -14,7 +12,7 @@ In Phase I of the project, a small student (MobileViT-S for images, DistilBioBER
 
 There are many candidates, and a full training run for each one is expensive. A candidate's own accuracy is also not enough to choose by. A strong model may know the same things as BioViL-T, and a weaker one may know different things. So this benchmark scores the **pair**, and the best pairs are trained first.
 
-## Results so far
+## Results
 
 Measured on the 1,716 studies of the official MIMIC-CXR validation split. All values are percentages. *Mean recall* is the average of R@1, R@5 and R@10 in both directions.
 
@@ -58,7 +56,7 @@ flowchart LR
     G --> H[Pair recall, synergy,<br/>rescue rate, similarity]
 ```
 
-**1. Export.** Each teacher reads the same images and reports once. It turns each one into a list of numbers called an *embedding*. The scripts are in [`exporters/`](exporters).
+**1. Export.** Each teacher reads the same images and reports once. It turns each one into a list of *embedding*. The scripts are in [`exporters/`](exporters).
 
 **2. Build the similarity matrix.** For every image *i* and report *j*, the score is the cosine similarity of their embeddings:
 
