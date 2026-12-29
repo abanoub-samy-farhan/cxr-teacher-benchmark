@@ -60,19 +60,25 @@ flowchart LR
 
 **2. Build the similarity matrix.** For every image *i* and report *j*, the score is the cosine similarity of their embeddings:
 
-$$S_{ij} = z^{image}_i \cdot z^{report}_j$$
+```math
+S_{ij} = z^{\text{image}}_i \cdot z^{\text{report}}_j
+```
 
 With 1,716 studies this is a 1,716 × 1,716 table, and the correct pairs are on the diagonal. Teachers with different embedding sizes (128, 512, 768) all give a table of the same size. That is what makes them possible to combine.
 
 **3. Put both teachers on the same scale.** Teachers use different ranges of scores. Each row becomes probabilities, using a temperature τ chosen separately for each teacher:
 
-$$p(j \mid i) = \frac{\exp(S_{ij}/\tau)}{\sum_k \exp(S_{ik}/\tau)}$$
+```math
+p(j \mid i) = \frac{\exp(S_{ij}/\tau)}{\sum_k \exp(S_{ik}/\tau)}
+```
 
 The benchmark tries 40 values of τ and keeps the one that gives the correct pairs the highest probability (the lowest InfoNCE loss).
 
 **4. Mix.** The two are combined with a weight α, the candidate's share of the vote:
 
-$$mixed = (1-\alpha)\,\log p_{anchor} + \alpha\,\log p_{candidate}$$
+```math
+\text{mixed} = (1-\alpha)\,\log p_{\text{anchor}} + \alpha\,\log p_{\text{candidate}}
+```
 
 It tries 21 values of α, from 0 to 1.
 
@@ -108,7 +114,9 @@ Columns: `pair_recall`, and `pair_I2T_R@1` … `pair_T2I_R@10` for the details
 
 ### 4. Synergy: is the pair better than its best member?
 
-$$synergy = pair\ recall - recall\ of\ the\ better\ teacher\ alone$$
+```math
+\text{synergy} = \text{pair recall} - \text{recall of the better teacher alone}
+```
 
 A strong candidate gives a high pair recall even if BioViL-T contributes nothing. Synergy exposes that case.
 
