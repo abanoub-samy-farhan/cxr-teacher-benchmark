@@ -24,16 +24,16 @@ Measured on the 1,716 studies of the official MIMIC-CXR validation split. All va
 |---|---|---|---|
 | BioViL-T | 5.7 / 16.6 / 24.4 | 6.3 / 17.5 / 26.7 | 16.2 |
 | ConVIRT | 15.8 / 41.4 / 53.3 | 16.1 / 41.8 / 53.0 | 36.9 |
-| Our Phase I student (Exp2, Stage 1) | 16.4 / 41.8 / 53.2 | 16.9 / 41.1 / 53.2 | 37.1 |
+| Our Phase I student (Exp2, Stage 1) | 16.4 / 41.8 / 53.1 | 16.9 / 41.1 / 53.1 | 37.1 |
 | CXR-CLIP | 20.5 / 48.4 / 59.4 | 21.7 / 49.5 / 60.3 | **43.3** |
 
 **Pairs**
 
 | Pair | Mean recall | Synergy (95% interval) | Plain average of raw scores |
 |---|---|---|---|
-| BioViL-T + CXR-CLIP | 44.1 | +0.75 (0.30 to 1.18) | 35.1 |
+| BioViL-T + CXR-CLIP | 44.0 | +0.75 (0.30 to 1.18) | 35.1 |
 | BioViL-T + ConVIRT | 37.8 | +0.86 (0.25 to 1.50) | 34.4 |
-| CXR-CLIP + ConVIRT | **46.2** | +2.94 (2.12 to 3.86) | 44.9 |
+| CXR-CLIP + ConVIRT | **46.2** | +2.94 (2.05 to 3.83) | 44.9 |
 
 - **CXR-CLIP is the best partner for BioViL-T so far**, and the only teacher tested that is clearly stronger than our student.
 - **BioViL-T adds little.** The gain is reliable but under 1 point.
@@ -41,6 +41,8 @@ Measured on the 1,716 studies of the official MIMIC-CXR validation split. All va
 - **The strongest pair does not include BioViL-T.** That makes it a useful comparison run, not proof that BioViL-T should be dropped.
 
 EmbeddingGemma for Biomedicine is being tested now.
+
+The full tables are in [`results/`](results). A complete discussion is in the [PDF documentation](docs/Teacher_Benchmark_Documentation.pdf).
 
 ## How it works
 
@@ -120,7 +122,7 @@ Columns: `pair_recall`, and `pair_I2T_R@1` … `pair_T2I_R@10` for the details
 
 A strong candidate gives a high pair recall even if BioViL-T contributes nothing. Synergy exposes that case.
 
-- *Example:* CXR-CLIP alone scores 43.3 and the pair 44.1, so synergy is about +0.75 points.
+- *Example:* CXR-CLIP alone scores 43.3 and the pair 44.0, so synergy is about +0.75 points.
 - *Near zero or negative:* the second teacher adds nothing that the mix can use.
 
 Column: `synergy`
@@ -254,6 +256,8 @@ Three things to get right:
 | [`exporters/export_embeddinggemma.py`](exporters/export_embeddinggemma.py) | EmbeddingGemma for Biomedicine; can be split over several machines |
 | [`notebooks/run_benchmark.ipynb`](notebooks/run_benchmark.ipynb) | The whole process on Kaggle |
 | [`tests/test_benchmark.py`](tests/test_benchmark.py) | Automatic checks |
+| [`results/`](results) | The full result tables |
+| [`docs/`](docs) | The PDF documentation, its source, and the script that builds it from `results/` |
 
 ## Limits
 

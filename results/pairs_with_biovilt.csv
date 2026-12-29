@@ -1,0 +1,5 @@
+model,mean_recall,I2T_R@1,I2T_R@5,I2T_R@10,T2I_R@1,T2I_R@5,T2I_R@10,pair_recall,synergy,synergy_lo,synergy_hi,candidate_weight,raw_average,equal_mix,rescues_anchor,anchor_rescues_it,similarity_to_anchor,pair_I2T_R@1,pair_I2T_R@5,pair_I2T_R@10,pair_T2I_R@1,pair_T2I_R@5,pair_T2I_R@10,splits_synergy_mean,splits_synergy_min,splits_synergy_max,verdict
+biovilt,16.191,5.711,16.55,24.417,6.294,17.483,26.69,,,,,,,,,,,,,,,,,,,,
+cxrclip,43.298,20.513,48.427,59.441,21.678,49.476,60.256,44.046,0.748,0.301,1.175,0.775,35.101,42.337,51.703,10.455,0.571,21.562,49.709,60.431,21.911,49.359,61.305,0.816,0.69,0.874,PAIR: better together than the best alone
+convirt_crop,36.908,15.793,41.375,53.322,16.142,41.783,53.03,37.772,0.864,0.253,1.496,0.7,34.373,36.402,44.138,11.2,0.534,17.249,43.357,54.604,16.026,42.366,53.03,0.966,0.855,1.078,PAIR: better together than the best alone
+convirt_squash,32.246,13.811,35.897,47.669,14.161,35.14,46.795,34.47,2.224,1.593,2.846,0.65,32.216,33.761,38.578,13.355,0.544,15.851,38.578,50.932,14.744,37.646,49.068,2.035,1.884,2.224,PAIR: better together than the best alone

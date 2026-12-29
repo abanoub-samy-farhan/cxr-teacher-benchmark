@@ -187,10 +187,11 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 "<b>Table 7.</b> Image-to-text recall (%). Our figures are on validation, so a close match is expected but not an exact one.", "num small")}}
 <h3>Other checks</h3>
 <ul>
-<li><b>Same BioViL-T as Phase I.</b> The saved embeddings give the validation recall printed in the Phase I notebook. The largest difference is 0.06 points, caused by ties between identical reports.</li>
+<li><b>Same BioViL-T as Phase I.</b> The saved embeddings give the validation recall printed in the Phase I notebook. The largest difference is 0.12 points, caused by ties between identical reports.</li>
 <li><b>Ties count as misses.</b> When two reports are identical, no model can tell them apart. The benchmark counts such ties against every model in the same way.</li>
 <li><b>All weights loaded.</b> Both exporters stop if any weight is missing. This caught a real problem: a newer version of the <code>transformers</code> library renamed the Swin layers, so the old CXR-CLIP names no longer matched ({{code("exporters/export_cxrclip.py", "def rename_swin", "the renaming")}}).</li>
 <li><b>Safe loading.</b> The ConVIRT file also contains training objects that could run code when opened. The exporter reads only the numbers ({{code("exporters/export_convirt.py", "class TensorOnly", "the reader")}}).</li>
+<li><b>Repeatable.</b> The code in the repository was run again on Kaggle from the original images. It gave the same recall and synergy as our first run.</li>
 <li><b>Known answers.</b> Automatic tests use invented teachers whose behaviour is known: a complementary teacher must be ranked first, a near-copy must bring no real gain, and a random model must be flagged (<a class="code" href="{{REPO}}/blob/{{SHA}}/tests/test_benchmark.py">tests/test_benchmark.py</a>).</li>
 </ul>
 
