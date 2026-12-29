@@ -95,7 +95,7 @@ def test_embeddinggemma_shards_merge_in_the_original_order(tmp_path):
     for k in range(4):
         rows = np.arange(n)[k::4]
         parts.append(tmp_path / f"part{k}.npz")
-        np.savez(parts[-1], img=full[rows], txt=full[rows] + 1, txt_query=full[rows] + 2, ids=ids[rows], rows=rows)
+        np.savez(parts[-1], img=full[rows], txt=full[rows] + 1, ids=ids[rows], rows=rows)
     script = str(ROOT / "exporters" / "export_embeddinggemma.py")
     run = lambda ps: subprocess.run([sys.executable, script, "--merge", *map(str, ps), "--out", str(tmp_path / "all.npz")],
                                     capture_output=True, text=True)
