@@ -38,12 +38,12 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 <div class="box">
 <p><b>Question.</b> Phase II will train our small student from two teachers instead of one. BioViL-T stays. Which model should join it?</p>
 <p><b>Method.</b> We combine the scores of BioViL-T and each candidate on the 1,716 official MIMIC-CXR validation studies, and measure whether the pair finds the right report more often than the better teacher alone. No training is needed.</p>
-<p><b>Results so far.</b></p>
+<p><b>Results.</b></p>
 <ul>
-<li>CXR-CLIP is the best partner tested. Alone it reaches {{f"{SOLO['cxrclip']['mean_recall']:.1f}"}}% mean recall, against {{f"{SOLO['biovilt']['mean_recall']:.1f}"}}% for BioViL-T and {{f"{student_mean:.1f}"}}% for our current student.</li>
+<li>CXR-CLIP is the best partner for BioViL-T. Alone it reaches {{f"{SOLO['cxrclip']['mean_recall']:.1f}"}}% mean recall, against {{f"{SOLO['biovilt']['mean_recall']:.1f}"}}% for BioViL-T and {{f"{student_mean:.1f}"}}% for our current student.</li>
 <li>BioViL-T adds only {{f"{BIO['cxrclip']['synergy']:.2f}"}} points to CXR-CLIP. The gain is statistically reliable but small.</li>
 <li>Averaging the two teachers’ raw scores is harmful. Recall drops from {{f"{BIO['cxrclip']['mean_recall']:.1f}"}}% to {{f"{BIO['cxrclip']['raw_average']:.1f}"}}%.</li>
-<li>The best pair tested is CXR-CLIP with ConVIRT, at {{f"{CLIP['convirt_crop']['pair_recall']:.1f}"}}%. It does not include BioViL-T, so it is worth one comparison run.</li>
+<li>The best pair overall is CXR-CLIP with Google’s EmbeddingGemma for Biomedicine, at {{f"{CLIP['embeddinggemma']['pair_recall']:.1f}"}}%, against {{f"{BIO['cxrclip']['pair_recall']:.1f}"}}% for the best pair with BioViL-T. It deserves its own training run. One caution: we cannot rule out that EmbeddingGemma saw some of our validation studies in training.</li>
 </ul>
 <p>These scores predict which pair should help. Only training a student can prove it.</p>
 </div>
@@ -84,9 +84,11 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 {{table(["Model", "Image encoder", "Text encoder", "Embedding", "How it was used"], [
 ["<b>BioViL-T</b> " + cite(2), "Hybrid of a CNN and a transformer", "Trained jointly with the image encoder", "128 numbers", "The embeddings already saved for Phase I, read by " + code("exporters/export_biovilt.py", "def main", "export_biovilt.py")],
 ["<b>CXR-CLIP</b> " + cite(10), "Swin-Tiny", "BioClinicalBERT", "512 numbers", "Official checkpoint trained on MIMIC-CXR only. Resize and centre crop to 224, up to 256 text tokens. " + code("exporters/export_cxrclip.py", "def load_model", "export_cxrclip.py")],
-["<b>ConVIRT</b> " + cite(11, 12), "ResNet-50", "Biomed RoBERTa", "768 numbers", "BenchX checkpoint. Resize to 256, centre crop to 224, up to 128 text tokens. " + code("exporters/export_convirt.py", "class ConVIRT", "export_convirt.py")]],
-"<b>Table 1.</b> Models tested so far. Every model keeps its own preprocessing, tokenizer and embedding size.")}}
-<p>According to their authors, both candidates were trained on the official MIMIC-CXR training split, so our validation studies should not be in their training data. Their authors may still have used the validation split to pick the final checkpoint, which would favour them slightly.</p>
+["<b>ConVIRT</b> " + cite(11, 12), "ResNet-50", "Biomed RoBERTa", "768 numbers", "BenchX checkpoint. Resize to 256, centre crop to 224, up to 128 text tokens. " + code("exporters/export_convirt.py", "class ConVIRT", "export_convirt.py")],
+["<b>EmbeddingGemma for Biomedicine</b> " + cite(19), "One model of 440 million parameters reads both images and text", "The same model", "768 numbers", "Google’s released checkpoint. Reports are given in its search-query format. " + code("exporters/export_embeddinggemma.py", "def export", "export_embeddinggemma.py")]],
+"<b>Table 1.</b> Models tested. Every model keeps its own preprocessing, tokenizer and embedding size.")}}
+<p>According to their authors, CXR-CLIP and ConVIRT were trained on the official MIMIC-CXR training split, so our validation studies should not be in their training data. The authors may still have used the validation split to pick the final checkpoint, which would favour these models slightly.</p>
+<p><b>EmbeddingGemma is less certain.</b> Google’s model card says its training data included MIMIC-CXR, but does not say that the official split was used. Some of our validation studies may therefore have been in its training data, and its scores should be read with that in mind.</p>
 
 <h2 id="s4">4. The method, step by step</h2>
 {{pipeline()}}
@@ -99,7 +101,7 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 <p>Every embedding is scaled to length 1. Then the similarity of image <i>i</i> and report <i>j</i> is a simple product, called <b>cosine similarity</b>: 1 means the same direction, 0 means unrelated.</p>
 <div class="eq"><math display="block" displaystyle="true"><msub><mi>S</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><msub><mi>z</mi><mrow><mtext>image</mtext><mo>,</mo><mi>i</mi></mrow></msub><mo>·</mo><msub><mi>z</mi><mrow><mtext>report</mtext><mo>,</mo><mi>j</mi></mrow></msub></math></div>
 <p>The result is a table with 1,716 rows and 1,716 columns. The correct pairs are on the diagonal.</p>
-<p><b>This is what makes different teachers comparable.</b> BioViL-T uses 128 numbers per embedding and ConVIRT uses 768, so their embeddings cannot be averaged. Their similarity matrices have the same size, so they can be combined. RSKD has the same advantage: it can learn from a teacher with any embedding size.</p>
+<p><b>This is what makes different teachers comparable.</b> BioViL-T uses 128 numbers per embedding and EmbeddingGemma uses 768, so their embeddings cannot be averaged. Their similarity matrices have the same size, so they can be combined. RSKD has the same advantage: it can learn from a teacher with any embedding size.</p>
 
 <h3>Step 3. Measure recall</h3>
 <p>For each image, sort its row from highest to lowest and find the position of the correct report. That position is the rank ({{code("teacher_benchmark.py", "def ranks")}}). <b>R@K</b> is the share of queries whose correct match is in the first K. Rows give image to text, columns give text to image. We compute R@1, R@5 and R@10 in both directions ({{code("teacher_benchmark.py", "def hits")}}) and average the six values into one number, <b>mean recall</b>.</p>
@@ -145,7 +147,7 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 {{table(["Model", "I2T R@1", "R@5", "R@10", "T2I R@1", "R@5", "R@10", "Mean"],
 [[NAMES[k]] + [f"{v[c]:.1f}" for c in COLS] + [f"<b>{v['mean_recall']:.1f}</b>"] for k, v in SOLO.items()] + [["Exp2 student (Stage 1)"] + [f"{STUDENT[c]:.1f}" for c in COLS] + [f"<b>{student_mean:.1f}</b>"]],
 "<b>Table 4.</b> Recall (%) on 1,716 validation studies. The student’s row comes from the Phase I notebook.", "num")}}
-<p>CXR-CLIP is the only model tested so far that is clearly stronger than our student. ConVIRT is about equal to it. BioViL-T is far below both.</p>
+<p>CXR-CLIP is the strongest single model, and EmbeddingGemma is second. Both are above our student. ConVIRT is about equal to the student, and BioViL-T is far below all of them.</p>
 
 <h3>Pairs</h3>
 {{table(["Pair", "Mean recall", "Synergy", "95% interval", "Weight of the second", "Similarity"],
@@ -153,27 +155,32 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 "<b>Table 5.</b> Tuned mix of each pair. Recall in %, synergy in percentage points. The weight is the average of the two halves.", "num")}}
 {{chart_mix()}}
 {{chart_synergy()}}
-<p>Over 10 other random splits, the synergy of BioViL-T + CXR-CLIP stayed between {{f"{BIO['cxrclip']['splits_synergy_min']:+.2f} and {BIO['cxrclip']['splits_synergy_max']:+.2f}"}}, and that of BioViL-T + ConVIRT between {{f"{BIO['convirt_crop']['splits_synergy_min']:+.2f} and {BIO['convirt_crop']['splits_synergy_max']:+.2f}"}}.</p>
+<p>Over 10 other random splits, the synergy of BioViL-T + CXR-CLIP stayed between {{f"{BIO['cxrclip']['splits_synergy_min']:+.2f} and {BIO['cxrclip']['splits_synergy_max']:+.2f}"}}. For CXR-CLIP + EmbeddingGemma, every split chose the same settings, so its synergy was {{f"{CLIP['embeddinggemma']['splits_synergy_mean']:+.2f}"}} each time. Table 10 lists the ranges for all pairs.</p>
 {{table(["First teacher", "Second teacher", "Second rescues first", "First rescues second"],
 [[NAMES[a], NAMES[b], f"{r['rescues_anchor']:.1f}%", f"{r['anchor_rescues_it']:.1f}%"] for a, b, r in PAIRS],
 "<b>Table 6.</b> Rescue rates. The first row reads: of the queries BioViL-T misses, CXR-CLIP finds the stated share.", "num")}}
 
 <h2 id="s6">6. Discussion</h2>
-<h3>CXR-CLIP is the best partner for BioViL-T so far</h3>
-<p>BioViL-T with CXR-CLIP scores {{f"{BIO['cxrclip']['pair_recall'] - BIO['convirt_crop']['pair_recall']:.1f}"}} points higher than BioViL-T with ConVIRT. The synergy of the two pairs is almost the same, and their intervals overlap. So this lead comes from CXR-CLIP being the stronger model, not from it fitting BioViL-T better.</p>
+<h3>CXR-CLIP is the best partner for BioViL-T</h3>
+<p>BioViL-T with CXR-CLIP scores {{f"{BIO['cxrclip']['pair_recall'] - BIO['embeddinggemma']['pair_recall']:.1f}"}} points higher than BioViL-T with EmbeddingGemma, and {{f"{BIO['cxrclip']['pair_recall'] - BIO['convirt_crop']['pair_recall']:.1f}"}} points higher than BioViL-T with ConVIRT. Its synergy is not the highest of the three. So the lead comes from CXR-CLIP being the strongest model, not from it fitting BioViL-T better.</p>
+<p>BioViL-T helps EmbeddingGemma more ({{f"{BIO['embeddinggemma']['synergy']:+.2f}"}}) than it helps CXR-CLIP ({{f"{BIO['cxrclip']['synergy']:+.2f}"}}). That is not enough to close the gap between the two models.</p>
 <h3>BioViL-T adds something, but not much</h3>
-<p>The synergy intervals stay above zero, so BioViL-T does know some things the other teachers do not. The rescue rates show how one-sided the exchange is. CXR-CLIP finds {{f"{BIO['cxrclip']['rescues_anchor']:.0f}"}}% of what BioViL-T misses. BioViL-T finds only {{f"{BIO['cxrclip']['anchor_rescues_it']:.0f}"}}% of what CXR-CLIP misses. The best mix reflects this and gives BioViL-T roughly a fifth to a quarter of the vote.</p>
+<p>The synergy intervals stay above zero, so BioViL-T does know some things the other teachers do not. But the gain is under 2 points in all three pairs. The rescue rates show how one-sided the exchange is. CXR-CLIP finds {{f"{BIO['cxrclip']['rescues_anchor']:.0f}"}}% of what BioViL-T misses. BioViL-T finds only {{f"{BIO['cxrclip']['anchor_rescues_it']:.0f}"}}% of what CXR-CLIP misses. The best mix of these two reflects this and gives BioViL-T roughly a fifth to a quarter of the vote.</p>
 <p>We should not read too much into this yet. Retrieval among 1,716 candidates rewards picking the exact report. During distillation, a teacher’s value may also lie in how it scores the other reports, for example by giving similar scores to patients with similar findings. The RadGraph measure is designed to check that, and it still has to be run.</p>
 <h3>Why plain averaging fails</h3>
-<p>The measured temperatures explain the drop. The best τ is about 0.13 for BioViL-T and 0.044 for CXR-CLIP. Within one row, adding raw scores gives the same order as a tuned mix in which each teacher’s share is proportional to its own τ:</p>
+<p>The measured temperatures explain the drop. The best τ is about 0.13 for BioViL-T, 0.087 for ConVIRT, 0.044 for CXR-CLIP and 0.011 for EmbeddingGemma. Within one row, adding raw scores gives the same order as a tuned mix in which each teacher’s share is proportional to its own τ:</p>
 <div class="eq"><math display="block" displaystyle="true"><mtext>share of BioViL-T</mtext><mo>=</mo><mfrac><msub><mi>τ</mi><mtext>BioViL-T</mtext></msub><mrow><msub><mi>τ</mi><mtext>BioViL-T</mtext></msub><mo>+</mo><msub><mi>τ</mi><mtext>CXR-CLIP</mtext></msub></mrow></mfrac><mo>=</mo><mfrac><mn>0.13</mn><mrow><mn>0.13</mn><mo>+</mo><mn>0.044</mn></mrow></mfrac><mo>≈</mo><mn>75</mn><mo>%</mo></math></div>
 <p>So the “equal” average secretly gives the weaker teacher three quarters of the vote, while the best mix gives it about a quarter. That is why recall falls to {{f"{BIO['cxrclip']['raw_average']:.1f}"}}%. Even after both teachers are on the same scale, a 50/50 mix reaches only {{f"{BIO['cxrclip']['equal_mix']:.1f}"}}%, which is below CXR-CLIP alone.</p>
+<p>The effect is stronger with EmbeddingGemma, whose scores sit in a very narrow range. A raw average would give BioViL-T 0.13 / (0.13 + 0.011) ≈ 92% of the vote. Recall falls from {{f"{BIO['embeddinggemma']['mean_recall']:.1f}"}}% to {{f"{BIO['embeddinggemma']['raw_average']:.1f}"}}%.</p>
 <p><b>This matters directly for Phase II.</b> A loss that averages the two raw similarity matrices, or adds two RSKD terms with equal weights, risks the same problem. The teachers’ scales have to be matched first, and their weights chosen on validation data or set for each sample.</p>
-<h3>The strongest pair does not include BioViL-T</h3>
-<p>CXR-CLIP with ConVIRT reaches {{f"{CLIP['convirt_crop']['pair_recall']:.1f}"}}% with a synergy of {{f"{CLIP['convirt_crop']['synergy']:+.2f}"}}, more than three times the gain BioViL-T brings. This happens although the two are slightly more alike ({{f"{CLIP['convirt_crop']['similarity_to_anchor']:.2f}"}}) than either is to BioViL-T. Being different is not enough: the second teacher must also be strong enough for its different answers to be right.</p>
-<p>This is evidence for including one run without BioViL-T, as a comparison. It is not a reason to drop BioViL-T, since mixing scores and training a student are different things.</p>
-<h3>Image preparation changes the ranking of a teacher</h3>
-<p>ConVIRT scored {{f"{BIO['convirt_squash']['mean_recall']:.1f}"}}% when images were squashed to a square, as in the BenchX evaluation code. It scored {{f"{BIO['convirt_crop']['mean_recall']:.1f}"}}% with a resize and centre crop, which keeps the body’s proportions and is closer to how it was trained. A teacher should be judged, and later used, with the preparation that suits it best.</p>
+<h3>The strongest pair is CXR-CLIP with EmbeddingGemma</h3>
+<p>Together they reach {{f"{CLIP['embeddinggemma']['pair_recall']:.1f}"}}%, which is {{f"{CLIP['embeddinggemma']['synergy']:.1f}"}} points above CXR-CLIP alone and {{f"{CLIP['embeddinggemma']['pair_recall'] - BIO['cxrclip']['pair_recall']:.1f}"}} points above the best pair with BioViL-T. Image-to-text R@1 rises from {{f"{SOLO['cxrclip']['I2T_R@1']:.1f}"}}% to {{f"{CLIP['embeddinggemma']['pair_I2T_R@1']:.1f}"}}%.</p>
+<p>The rescue rates show why. Each model finds a good share of what the other misses: EmbeddingGemma finds {{f"{CLIP['embeddinggemma']['rescues_anchor']:.0f}"}}% of CXR-CLIP’s misses, and CXR-CLIP finds {{f"{CLIP['embeddinggemma']['anchor_rescues_it']:.0f}"}}% of EmbeddingGemma’s. The exchange goes both ways, unlike with BioViL-T. The best mix is an even 50/50, once both are on the same scale.</p>
+<p>All three pairs without BioViL-T score higher than all three pairs with it. Being different is not enough: CXR-CLIP is about as different from BioViL-T (similarity {{f"{BIO['cxrclip']['similarity_to_anchor']:.2f}"}}) as from EmbeddingGemma ({{f"{CLIP['embeddinggemma']['similarity_to_anchor']:.2f}"}}). The second teacher must also be strong enough for its different answers to be right.</p>
+<p><b>How far to trust this.</b> If EmbeddingGemma saw our validation studies in training, its score and this synergy are too high. We see no clear sign of that. Its R@5 on our validation split is {{f"{SOLO['embeddinggemma']['I2T_R@5']:.1f}"}}% and {{f"{SOLO['embeddinggemma']['T2I_R@5']:.1f}"}}%, while Google reports 50.0% and 44.3% on test data {{cite(19)}}. That does not prove there is no overlap. CXR-CLIP with ConVIRT, where both models used the official split, points the same way with a smaller gain ({{f"{CLIP['convirt_crop']['synergy']:+.2f}"}}).</p>
+<p>This is strong evidence for including one run without BioViL-T, as a comparison. It is not yet a reason to drop BioViL-T, since mixing scores and training a student are different things.</p>
+<h3>How the input is prepared changes a teacher’s score</h3>
+<p>ConVIRT scored {{f"{BIO['convirt_squash']['mean_recall']:.1f}"}}% when images were squashed to a square, as in the BenchX evaluation code. It scored {{f"{BIO['convirt_crop']['mean_recall']:.1f}"}}% with a resize and centre crop, which keeps the body’s proportions and is closer to how it was trained. EmbeddingGemma expects a short instruction in front of each text. It scored {{f"{BIO['embeddinggemma_document']['mean_recall']:.1f}"}}% when reports were marked as documents and {{f"{BIO['embeddinggemma']['mean_recall']:.1f}"}}% when they were marked as search queries. A teacher should be judged, and later used, with the preparation that suits it best.</p>
 <h3>Why does the student beat BioViL-T?</h3>
 <p>The student does not only copy BioViL-T. InfoNCE also trains it on the true image–report pairs of 211,517 training studies, for exactly this retrieval task. This is also why a teacher’s recall is not a ceiling for the student.</p>
 
@@ -189,9 +196,9 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 <ul>
 <li><b>Same BioViL-T as Phase I.</b> The saved embeddings give the validation recall printed in the Phase I notebook. The largest difference is 0.12 points, caused by ties between identical reports.</li>
 <li><b>Ties count as misses.</b> When two reports are identical, no model can tell them apart. The benchmark counts such ties against every model in the same way.</li>
-<li><b>All weights loaded.</b> Both exporters stop if any weight is missing. This caught a real problem: a newer version of the <code>transformers</code> library renamed the Swin layers, so the old CXR-CLIP names no longer matched ({{code("exporters/export_cxrclip.py", "def rename_swin", "the renaming")}}).</li>
+<li><b>All weights loaded.</b> The CXR-CLIP and ConVIRT exporters stop if any weight is missing. This caught a real problem: a newer version of the <code>transformers</code> library renamed the Swin layers, so the old CXR-CLIP names no longer matched ({{code("exporters/export_cxrclip.py", "def rename_swin", "the renaming")}}).</li>
 <li><b>Safe loading.</b> The ConVIRT file also contains training objects that could run code when opened. The exporter reads only the numbers ({{code("exporters/export_convirt.py", "class TensorOnly", "the reader")}}).</li>
-<li><b>Repeatable.</b> The code in the repository was run again on Kaggle from the original images. It gave the same recall and synergy as our first run.</li>
+<li><b>Repeatable.</b> The code in the repository was run again on Kaggle from the original images. It gave the same recall and synergy as our first run for BioViL-T, CXR-CLIP and ConVIRT. EmbeddingGemma was run once in full, because it takes about 13 seconds per image on a CPU. The repository’s script was then checked on 6 of those studies and gave the same embeddings.</li>
 <li><b>Known answers.</b> Automatic tests use invented teachers whose behaviour is known: a complementary teacher must be ranked first, a near-copy must bring no real gain, and a random model must be flagged (<a class="code" href="{{REPO}}/blob/{{SHA}}/tests/test_benchmark.py">tests/test_benchmark.py</a>).</li>
 </ul>
 
@@ -199,7 +206,9 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 <ul>
 <li><b>It predicts, it does not prove.</b> A student may not be able to absorb everything a pair knows. Its training batches also hold 32 studies, not 1,716, so the best temperatures and weights may differ.</li>
 <li><b>The intervals are approximate.</b> The bootstrap redraws the studies being scored. It does not redraw the gallery or repeat the tuning, so the true uncertainty is somewhat larger.</li>
-<li><b>One choice was made on validation.</b> The better of two image preparations was kept for ConVIRT, which favours it slightly.</li>
+<li><b>EmbeddingGemma may have seen our validation studies.</b> Its training data included MIMIC-CXR, and the split is not stated. Its results may be too high.</li>
+<li><b>Two choices were made on validation.</b> The better of two image preparations was kept for ConVIRT, and the better of two report formats for EmbeddingGemma. This favours both slightly.</li>
+<li><b>Only pairs were scored.</b> We have not measured three teachers together.</li>
 <li><b>One dataset.</b> All results are on MIMIC-CXR. They may not hold for reports from other hospitals.</li>
 <li><b>Two measures are missing.</b> RadGraph agreement and the rescue rate on our own student need files that are not on Kaggle yet.</li>
 </ul>
@@ -211,23 +220,24 @@ figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
 ["1", "BioViL-T", "The starting point, same as Phase I"],
 ["2", "CXR-CLIP", "Whether BioViL-T is needed at all"],
 ["3", "BioViL-T + CXR-CLIP", "The main proposal"],
-["4", "CXR-CLIP + ConVIRT", "Whether the strongest pair on paper is also the strongest in training"]],
+["4", "CXR-CLIP + EmbeddingGemma", "Whether the strongest pair on paper is also the strongest in training"]],
 "<b>Table 8.</b> Suggested comparison. Only the winner is then trained in full.")}}
-<p>If run 3 beats run 2, BioViL-T has earned its place. If not, that is a useful finding for the report as well.</p>
+<p>If run 3 beats run 2, BioViL-T has earned its place. If not, that is a useful finding for the report as well. If run 4 wins, the next question is whether all three teachers together do better still.</p>
+<p>Training needs teacher embeddings for the 211,517 training studies. For EmbeddingGemma that would take about a month on one CPU, so it needs a GPU.</p>
 <h3>How to combine the teachers in the loss</h3>
 <ol>
 <li>Divide each teacher’s similarity matrix by its own temperature.</li>
-<li>Start from the weights found here, about 20–25% for BioViL-T with CXR-CLIP, rather than 50/50.</li>
+<li>Start from the weights found here: about 20–25% for BioViL-T with CXR-CLIP, and 50/50 for CXR-CLIP with EmbeddingGemma.</li>
 <li>Then try weights that change per sample, giving more say to the teacher that ranks the true pair higher. This follows confidence-aware multi-teacher distillation {{cite(18)}}.</li>
 </ol>
 <h3>Next candidates</h3>
-<p>Google’s EmbeddingGemma for Biomedicine {{cite(19)}} is being tested with the same benchmark. In a trial on 48 studies it loaded correctly and worked well above chance. The full run on all 1,716 studies is in progress, and its results will be added here. CheXficient {{cite(20)}}, trained on the official MIMIC-CXR training split, is a good candidate after that.</p>
+<p>CheXficient {{cite(20)}} is the next model to test. It was trained on the official MIMIC-CXR training split, so it would not carry the doubt that EmbeddingGemma does.</p>
 
 <h2 id="s10">10. The code and how to run it</h2>
 {{table(["File", "Purpose"], [
 [f'<a class="code" href="{REPO}/blob/{SHA}/teacher_benchmark.py">teacher_benchmark.py</a>', "The benchmark (steps 2 to 7)"],
 [f'<a class="code" href="{REPO}/tree/{SHA}/exporters">exporters/</a>', "One script per teacher (step 1)"],
-[f'<a class="code" href="{REPO}/tree/main/notebooks">notebooks/run_benchmark.ipynb</a>', "Runs everything on Kaggle, from the raw images to the final tables"],
+[f'<a class="code" href="{REPO}/tree/main/notebooks">notebooks/run_benchmark.ipynb</a>', "Runs BioViL-T, CXR-CLIP and ConVIRT on Kaggle, from the raw images to the tables. EmbeddingGemma is exported separately because it is slow"],
 [f'<a class="code" href="{REPO}/tree/main/results">results/</a>', "The tables behind this document"],
 [f'<a class="code" href="{REPO}/tree/{SHA}/tests">tests/</a>', "Automatic checks on invented teachers"],
 [f'<a class="code" href="{REPO}/tree/main/docs">docs/</a>', "This document and the script that builds it from the results"]])}}
@@ -239,20 +249,26 @@ python exporters/export_cxrclip.py --repo cxr-clip --ckpt swint_m.tar \
     --csv official_val_data.csv --image-root images/ --out cxrclip.npz
 python exporters/export_convirt.py --csv official_val_data.csv --image-root images/ \
     --transform crop --out convirt_crop.npz
+python exporters/export_embeddinggemma.py --csv official_val_data.csv --image-root images/ \
+    --out embeddinggemma.npz
 
-python teacher_benchmark.py --anchor biovilt.npz --candidates cxrclip.npz convirt_crop.npz \
+python teacher_benchmark.py --anchor biovilt.npz \
+    --candidates cxrclip.npz embeddinggemma.npz convirt_crop.npz \
     --splits 10 --out pairs_with_biovilt.csv
-python teacher_benchmark.py --anchor cxrclip.npz --candidates convirt_crop.npz \
-    --splits 10 --out pairs_with_cxrclip.csv</pre>
+python teacher_benchmark.py --anchor cxrclip.npz \
+    --candidates embeddinggemma.npz convirt_crop.npz \
+    --splits 10 --out pairs_with_cxrclip.csv
+python teacher_benchmark.py --anchor embeddinggemma.npz --candidates convirt_crop.npz \
+    --splits 10 --out pairs_with_embeddinggemma.csv</pre>
 <p><b>To test a new teacher</b>, write a script that saves three arrays to an <code>.npz</code> file: <code>img</code> and <code>txt</code> (one row per study) and <code>ids</code> (the <code>image_path</code> column, in the same order). Then add the file to <code>--candidates</code>.</p>
 <p><b>Data rule.</b> MIMIC-CXR may only be shared with people who have signed its agreement. The repository contains code and summary tables only. Images, reports and embeddings must never be added to it, and <a class="code" href="{{REPO}}/blob/main/.gitignore">.gitignore</a> blocks those file types.</p>
 
 <h2 id="s11">11. Full results</h2>
 {{table(["Tuned mix", "I2T R@1", "R@5", "R@10", "T2I R@1", "R@5", "R@10", "Mean"],
-[[pair_name(a, b)] + [f"{r['pair_' + c]:.2f}" for c in COLS] + [f"<b>{r['pair_recall']:.2f}</b>"] for a, b, r in PAIRS + [("biovilt", "convirt_squash", BIO["convirt_squash"])]],
+[[pair_name(a, b)] + [f"{r['pair_' + c]:.2f}" for c in COLS] + [f"<b>{r['pair_recall']:.2f}</b>"] for a, b, r in PAIRS + VARIANTS],
 "<b>Table 9.</b> Recall (%) of every pair, by direction.", "num")}}
 {{table(["Pair", "Better alone", "Raw average", "50/50 after scaling", "Tuned mix", "Synergy over 10 splits (min to max)"],
-[[pair_name(a, b), f"{r['pair_recall'] - r['synergy']:.2f}", f"{r['raw_average']:.2f}", f"{r['equal_mix']:.2f}", f"<b>{r['pair_recall']:.2f}</b>", f"{r['splits_synergy_min']:+.2f} to {r['splits_synergy_max']:+.2f}"] for a, b, r in PAIRS + [("biovilt", "convirt_squash", BIO["convirt_squash"])]],
+[[pair_name(a, b), f"{r['pair_recall'] - r['synergy']:.2f}", f"{r['raw_average']:.2f}", f"{r['equal_mix']:.2f}", f"<b>{r['pair_recall']:.2f}</b>", f"{r['splits_synergy_min']:+.2f} to {r['splits_synergy_max']:+.2f}"] for a, b, r in PAIRS + VARIANTS],
 "<b>Table 10.</b> Mean recall (%) for each way of combining two teachers.", "num")}}
 
 <h2 id="s12">12. References</h2>
@@ -278,5 +294,5 @@ python teacher_benchmark.py --anchor cxrclip.npz --candidates convirt_crop.npz \
 <li id="ref19">Google. EmbeddingGemma for Biomedicine, model card. 2026. <a href="https://huggingface.co/google/embeddinggemma-biomed">huggingface.co</a></li>
 <li id="ref20">Stanford AIMI. CheXficient, model card. <a href="https://huggingface.co/StanfordAIMI/CheXficient">huggingface.co</a></li>
 </ol>
-<p class="refs">Figures quoted from other papers were read with automated tools. Check them against the originals before citing them in a publication.</p>
+<p class="refs">Figures from other papers were read with automated tools. Check the originals before citing them.</p>
 </body></html>

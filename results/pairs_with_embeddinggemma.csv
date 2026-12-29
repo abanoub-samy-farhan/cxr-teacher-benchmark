@@ -1,0 +1,3 @@
+model,mean_recall,I2T_R@1,I2T_R@5,I2T_R@10,T2I_R@1,T2I_R@5,T2I_R@10,pair_recall,synergy,synergy_lo,synergy_hi,candidate_weight,raw_average,equal_mix,rescues_anchor,anchor_rescues_it,similarity_to_anchor,pair_I2T_R@1,pair_I2T_R@5,pair_I2T_R@10,pair_T2I_R@1,pair_T2I_R@5,pair_T2I_R@10,splits_synergy_mean,splits_synergy_min,splits_synergy_max,verdict
+embeddinggemma,40.317,19.872,44.93,55.07,20.629,44.347,57.051,,,,,,,,,,,,,,,,,,,,
+convirt_crop,36.908,15.793,41.375,53.322,16.142,41.783,53.03,46.727,6.41,5.556,7.275,0.425,40.482,46.814,24.5,29.184,0.54,24.65,52.389,62.821,24.126,54.138,62.238,6.444,6.352,6.517,PAIR: better together than the best alone

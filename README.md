@@ -23,6 +23,7 @@ Measured on the 1,716 studies of the official MIMIC-CXR validation split. All va
 | BioViL-T | 5.7 / 16.6 / 24.4 | 6.3 / 17.5 / 26.7 | 16.2 |
 | ConVIRT | 15.8 / 41.4 / 53.3 | 16.1 / 41.8 / 53.0 | 36.9 |
 | Our Phase I student (Exp2, Stage 1) | 16.4 / 41.8 / 53.1 | 16.9 / 41.1 / 53.1 | 37.1 |
+| EmbeddingGemma for Biomedicine | 19.9 / 44.9 / 55.1 | 20.6 / 44.3 / 57.1 | 40.3 |
 | CXR-CLIP | 20.5 / 48.4 / 59.4 | 21.7 / 49.5 / 60.3 | **43.3** |
 
 **Pairs**
@@ -30,15 +31,18 @@ Measured on the 1,716 studies of the official MIMIC-CXR validation split. All va
 | Pair | Mean recall | Synergy (95% interval) | Plain average of raw scores |
 |---|---|---|---|
 | BioViL-T + CXR-CLIP | 44.0 | +0.75 (0.30 to 1.18) | 35.1 |
+| BioViL-T + EmbeddingGemma | 42.0 | +1.66 (1.09 to 2.25) | 23.4 |
 | BioViL-T + ConVIRT | 37.8 | +0.86 (0.25 to 1.50) | 34.4 |
-| CXR-CLIP + ConVIRT | **46.2** | +2.94 (2.05 to 3.83) | 44.9 |
+| CXR-CLIP + EmbeddingGemma | **49.9** | +6.58 (5.58 to 7.62) | 47.4 |
+| EmbeddingGemma + ConVIRT | 46.7 | +6.41 (5.56 to 7.28) | 40.5 |
+| CXR-CLIP + ConVIRT | 46.2 | +2.94 (2.05 to 3.83) | 44.9 |
 
-- **CXR-CLIP is the best partner for BioViL-T so far**, and the only teacher tested that is clearly stronger than our student.
-- **BioViL-T adds little.** The gain is reliable but under 1 point.
-- **Plain averaging hurts.** It gives BioViL-T about 75% of the vote by accident, because its scores need a larger temperature. The best mix gives it 20–25%.
-- **The strongest pair does not include BioViL-T.** That makes it a useful comparison run, not proof that BioViL-T should be dropped.
+- **CXR-CLIP is the best partner for BioViL-T**, and the strongest single teacher tested. EmbeddingGemma is second, and both are above our student.
+- **BioViL-T adds little.** The gain is reliable, but under 2 points with every partner.
+- **CXR-CLIP + EmbeddingGemma is the strongest pair**, almost 6 points above the best pair with BioViL-T. Each one finds many of the matches the other misses. That makes it an important comparison run, not proof that BioViL-T should be dropped.
+- **Plain averaging hurts.** With CXR-CLIP, it gives BioViL-T about 75% of the vote by accident, because BioViL-T's scores need a larger temperature. The best mix gives it 20–25%.
 
-EmbeddingGemma for Biomedicine is being tested now.
+**Read the EmbeddingGemma results with care.** Its training data included MIMIC-CXR, and Google does not say which split was used, so it may have seen some of these validation studies. It was also tested with two report formats, and the better one is shown (the other scored 36.6 alone).
 
 The full tables are in [`results/`](results). A complete discussion is in the [PDF documentation](docs/Teacher_Benchmark_Documentation.pdf).
 
@@ -154,7 +158,7 @@ A query is a *miss* when the correct match is not in the top 10. The rescue rate
 
 ### 9. Similarity to the anchor: is the candidate just a copy?
 
-The Spearman correlation between the two similarity matrices, on 500,000 random non-matching pairs. It checks whether both models put pairs in the same order. A value near 1 means a near-copy, and a value near 0 means unrelated opinions. Our pairs are between 0.53 and 0.62.
+The Spearman correlation between the two similarity matrices, on 500,000 random non-matching pairs. It checks whether both models put pairs in the same order. A value near 1 means a near-copy, and a value near 0 means unrelated opinions. Our pairs are between 0.53 and 0.69.
 
 Column: `similarity_to_anchor`
 
@@ -203,13 +207,17 @@ python exporters/export_cxrclip.py --repo cxr-clip --ckpt swint_m.tar \
 
 python exporters/export_convirt.py --csv official_val_data.csv --image-root images/ \
     --transform crop --out convirt_crop.npz
+
+# accept the terms on its model page first; about 13 seconds per image on a CPU, so use a GPU or --shard
+python exporters/export_embeddinggemma.py --csv official_val_data.csv --image-root images/ \
+    --out embeddinggemma.npz
 ```
 
 **Step 2: score the pairs.**
 
 ```bash
-python teacher_benchmark.py --anchor biovilt.npz --candidates cxrclip.npz convirt_crop.npz \
-    --splits 10 --out pairs_with_biovilt.csv
+python teacher_benchmark.py --anchor biovilt.npz \
+    --candidates cxrclip.npz embeddinggemma.npz convirt_crop.npz --splits 10 --out pairs_with_biovilt.csv
 ```
 
 It prints a ranked table and saves every column to the CSV.
@@ -223,7 +231,7 @@ It prints a ranked table and saves every column to the CSV.
 | `--seed` | Random seed (default 0) |
 | `--out` | Where to save the full table |
 
-**On Kaggle:** [`notebooks/run_benchmark.ipynb`](notebooks/run_benchmark.ipynb) does both steps on a free CPU session.
+**On Kaggle:** [`notebooks/run_benchmark.ipynb`](notebooks/run_benchmark.ipynb) does both steps for BioViL-T, CXR-CLIP and ConVIRT on a free CPU session. EmbeddingGemma was exported separately, in four parts.
 
 **Tests:** `python -m pytest -q`. They use invented teachers whose behaviour is known. A complementary teacher must rank first, a near-copy must bring no real gain, and a random model must be flagged.
 
@@ -261,6 +269,8 @@ Three things to get right:
 
 - **It predicts, it does not prove.** Mixing two teachers' scores is not the same as training a student from them. Short training runs of the best pairs are still needed.
 - **The intervals are approximate.** The bootstrap does not repeat the tuning, so the real uncertainty is somewhat larger.
+- **Possible overlap.** EmbeddingGemma may have been trained on some of our validation studies, which would make its scores too high.
+- **Pairs only.** Three teachers together have not been scored.
 - **One dataset.** The results may not hold for other hospitals.
 - **Validation only.** Never choose a teacher on the test split, because that would bias the final result.
 

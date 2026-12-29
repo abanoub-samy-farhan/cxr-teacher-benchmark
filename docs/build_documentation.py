@@ -16,7 +16,8 @@ REPO = "https://github.com/abanoub-samy-farhan/cxr-teacher-benchmark"
 SHA = subprocess.run(["git", "log", "-1", "--format=%H", "--", "teacher_benchmark.py", "exporters", "tests"],
                      cwd=ROOT, capture_output=True, text=True).stdout.strip() or "main"
 NAMES = {"biovilt": "BioViL-T", "cxrclip": "CXR-CLIP", "convirt_crop": "ConVIRT",
-         "convirt_squash": "ConVIRT (squashed images)", "embeddinggemma": "EmbeddingGemma"}
+         "convirt_squash": "ConVIRT (squashed)", "embeddinggemma": "EmbeddingGemma",
+         "embeddinggemma_document": "EmbeddingGemma (document)"}
 # Exp2 student, Stage 1, validation block printed by the Phase I notebook (gallery of 1,716 studies)
 STUDENT = {"I2T_R@1": 16.38, "I2T_R@5": 41.78, "I2T_R@10": 53.15, "T2I_R@1": 16.90, "T2I_R@5": 41.14, "T2I_R@10": 53.15}
 COLS = list(STUDENT)
@@ -32,11 +33,12 @@ def read(name):
     return {r["model"]: {k: num(v) for k, v in r.items()} for r in rows}
 
 
-BIO, CLIP = read("pairs_with_biovilt.csv"), read("pairs_with_cxrclip.csv")
-GEMMA = "embeddinggemma" in BIO
-SOLO = {k: BIO[k] for k in ("biovilt", "convirt_crop", "cxrclip", "embeddinggemma") if k in BIO}
-PAIRS = [("biovilt", k, BIO[k]) for k in ("cxrclip", "convirt_crop", "embeddinggemma") if k in BIO]
-PAIRS += [("cxrclip", k, CLIP[k]) for k in ("convirt_crop", "embeddinggemma") if k in CLIP]
+BIO, CLIP, GEM = (read(f"pairs_with_{n}.csv") for n in ("biovilt", "cxrclip", "embeddinggemma"))
+SOLO = {k: BIO[k] for k in ("biovilt", "convirt_crop", "embeddinggemma", "cxrclip")}
+PAIRS = [("biovilt", k, BIO[k]) for k in ("cxrclip", "embeddinggemma", "convirt_crop")]
+PAIRS += [("cxrclip", k, CLIP[k]) for k in ("embeddinggemma", "convirt_crop")]
+PAIRS += [("embeddinggemma", "convirt_crop", GEM["convirt_crop"])]
+VARIANTS = [("biovilt", k, BIO[k]) for k in ("embeddinggemma_document", "convirt_squash")]   # rejected preparation choices
 pair_name = lambda a, b: f"{NAMES[a]} + {NAMES[b]}"
 student_mean = sum(STUDENT.values()) / 6
 
