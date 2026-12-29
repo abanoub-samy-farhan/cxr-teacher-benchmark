@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Choosing a second teacher for chest X-ray retrieval</title>
+<style>
+@page { size: A4; margin: 19mm 18mm 18mm; @bottom-center { content: counter(page); font: 9pt Inter, sans-serif; color: #666; } }
+* { box-sizing: border-box; }
+body { font: 10.3pt/1.55 Inter, "Liberation Sans", sans-serif; color: #191919; margin: 0; }
+h1 { font-size: 23pt; line-height: 1.2; margin: 0 0 8pt; letter-spacing: -.3pt; }
+h2 { font-size: 15pt; margin: 24pt 0 6pt; break-after: avoid; }
+h3 { font-size: 11.6pt; margin: 15pt 0 3pt; break-after: avoid; }
+p { margin: 0 0 7pt; } ul, ol { margin: 0 0 8pt; padding-left: 17pt; } li { margin-bottom: 3.5pt; }
+p, li { orphans: 3; widows: 3; }
+a { color: #1c62b5; text-decoration: none; }
+a.code { font: 8.6pt "DejaVu Sans Mono", monospace; }
+code { font: 8.9pt "DejaVu Sans Mono", monospace; background: #f4f4f2; padding: 0 2pt; border-radius: 2pt; }
+pre { font: 8.5pt/1.5 "DejaVu Sans Mono", monospace; background: #f4f4f2; padding: 8pt 10pt; border-radius: 4pt; white-space: pre-wrap; break-inside: avoid; margin: 0 0 8pt; }
+.sub { font-size: 12pt; color: #555; margin-bottom: 4pt; } .by { color: #666; margin-bottom: 14pt; }
+.box { background: #f1f6fc; border-radius: 5pt; padding: 10pt 13pt 5pt; margin: 8pt 0 12pt; break-inside: avoid; }
+.eq { text-align: center; margin: 5pt 0 9pt; font-size: 11.5pt; break-inside: avoid; } math { font-size: 11.8pt; } td:first-child { min-width: 42pt; }
+table { border-collapse: collapse; width: 100%; margin: 6pt 0 12pt; font-size: 9.1pt; line-height: 1.4; break-inside: avoid; }
+caption { text-align: left; font-size: 9pt; color: #444; padding-bottom: 4pt; }
+th { text-align: left; font-weight: 600; border-bottom: 1pt solid #888; padding: 3.5pt 6pt 3.5pt 0; vertical-align: bottom; }
+td { border-bottom: .5pt solid #ddd; padding: 3.5pt 6pt 3.5pt 0; vertical-align: top; }
+table.num td:not(:first-child), table.num th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+table.small { width: 82%; }
+figure { margin: 8pt 0 13pt; break-inside: avoid; } figure svg { width: 100%; font-family: Inter, sans-serif; }
+figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
+.pipeline { display: flex; align-items: stretch; gap: 3pt; } .arrow { align-self: center; color: #888; }
+.step { flex: 1; border: .8pt solid #b9c9dc; border-radius: 5pt; padding: 7pt; font-size: 8.4pt; line-height: 1.4; }
+.step b { display: block; font-size: 9pt; margin-bottom: 2pt; }
+.refs { font-size: 9pt; } .refs li { margin-bottom: 3pt; }
+.toc { columns: 2; font-size: 9.6pt; padding-left: 15pt; }
+</style></head><body>
+
+<h1>Choosing a second teacher for chest X-ray image–report retrieval</h1>
+<p class="sub">A benchmark for multi-teacher distillation: method, results and discussion</p>
+<p class="by">Abanoub Samy Farhan · 29 December 2026 · Code: <a href="{{REPO}}">{{REPO.split('//')[1]}}</a> (private repository)</p>
+
+<div class="box">
+<p><b>Question.</b> Phase II will train our small student from two teachers instead of one. BioViL-T stays. Which model should join it?</p>
+<p><b>Method.</b> We combine the scores of BioViL-T and each candidate on the 1,716 official MIMIC-CXR validation studies, and measure whether the pair finds the right report more often than the better teacher alone. No training is needed.</p>
+<p><b>Results so far.</b></p>
+<ul>
+<li>CXR-CLIP is the best partner tested. Alone it reaches {{f"{SOLO['cxrclip']['mean_recall']:.1f}"}}% mean recall, against {{f"{SOLO['biovilt']['mean_recall']:.1f}"}}% for BioViL-T and {{f"{student_mean:.1f}"}}% for our current student.</li>
+<li>BioViL-T adds only {{f"{BIO['cxrclip']['synergy']:.2f}"}} points to CXR-CLIP. The gain is statistically reliable but small.</li>
+<li>Averaging the two teachers’ raw scores is harmful. Recall drops from {{f"{BIO['cxrclip']['mean_recall']:.1f}"}}% to {{f"{BIO['cxrclip']['raw_average']:.1f}"}}%.</li>
+<li>The best pair tested is CXR-CLIP with ConVIRT, at {{f"{CLIP['convirt_crop']['pair_recall']:.1f}"}}%. It does not include BioViL-T, so it is worth one comparison run.</li>
+</ul>
+<p>These scores predict which pair should help. Only training a student can prove it.</p>
+</div>
+
+<ol class="toc">
+<li><a href="#s1">Background</a></li><li><a href="#s2">What earlier research suggests</a></li><li><a href="#s3">Data and models</a></li><li><a href="#s4">The method, step by step</a></li><li><a href="#s5">Results</a></li><li><a href="#s6">Discussion</a></li><li><a href="#s7">Problems found and checks made</a></li><li><a href="#s8">Limits</a></li><li><a href="#s9">What to do next</a></li><li><a href="#s10">The code and how to run it</a></li><li><a href="#s11">Full results</a></li><li><a href="#s12">References</a></li>
+</ol>
+
+<h2 id="s1">1. Background</h2>
+<h3>The task</h3>
+<p>Image–report retrieval works in two directions. Given a chest X-ray, find its radiology report among many reports (image to text, I2T). Given a report, find its X-ray (text to image, T2I). A model does this by turning every image and every report into a list of numbers, called an <b>embedding</b>, and matching the ones that point in the same direction.</p>
+<h3>Distillation, and what Phase I did</h3>
+<p>Large models are accurate but slow. <b>Knowledge distillation</b> trains a small model, the student, to imitate a large one, the teacher {{cite(1)}}. In Phase I the student was MobileViT-S for images and DistilBioBERT for text, and the teacher was BioViL-T {{cite(2)}}. The training loss had three parts:</p>
+<ul>
+<li><b>InfoNCE</b>, which pulls each image towards its own report and away from the others in the batch {{cite(3)}}.</li>
+<li><b>Feature distillation (KD)</b>, which copies the teacher’s embeddings directly.</li>
+<li><b>Retrieval-structure distillation (RSKD)</b>, which copies the teacher’s table of image–report similarities instead of the embeddings themselves. It is related to relational distillation {{cite(4)}}.</li>
+</ul>
+<p>Adding RSKD improved the student. After Stage 1 it reached 13.61% I2T R@1 on the test split, up from 12.65% without RSKD. BioViL-T itself reaches 3.05%.</p>
+<h3>Why add a second teacher, and why test before training</h3>
+<p>The student already retrieves far better than its teacher, so BioViL-T has limited room left to help. A second teacher may supply what BioViL-T lacks. But there are many candidates, and one full Stage 1 training run takes up to 10 epochs. We therefore need a cheap way to put candidates in order, and to train with the most promising pair first.</p>
+
+<h2 id="s2">2. What earlier research suggests</h2>
+<p>We found no ready-made benchmark for choosing pairs of teachers in medical image–report retrieval. These findings from nearby fields shaped the design:</p>
+{{table(["Finding", "Evidence", "What we took from it"], [
+["A weaker teacher can still add value", "In DiverseDistill, the best teacher alone closed 73% of the gap between student and teacher. Adding the weakest teacher closed 114% " + cite(5), "Keep BioViL-T in the test, and measure what it adds"],
+["Plain averaging can destroy that value", "In the same study, averaging those two teachers closed only 60% " + cite(5), "Tune how the teachers are combined, and report the plain average for comparison"],
+["A teacher’s own accuracy is only a partial guide", "Over 1,216 classification runs, teacher accuracy had a mean rank correlation of 0.52 with student accuracy " + cite(6), "Do not rank by each model’s own recall alone"],
+["The value of a set can be measured directly", "MIGRASCOPE scores text retrievers by quality, redundancy and marginal contribution. Its best sets often include weaker retrievers " + cite(7), "Measure pair recall, similarity and synergy"],
+["Mixing two retrievers can hurt", "Fusion fails most on queries where only one retriever is right " + cite(8), "Test the pair itself, not only its members"]])}}
+<p>None of these studies measured distillation for image–report retrieval. They justify the individual ideas. Combining them into one test for choosing a teacher is our own design.</p>
+
+<h2 id="s3">3. Data and models</h2>
+<h3>Data</h3>
+<p>We use the official validation split of MIMIC-CXR {{cite(9)}} as prepared in Phase I: 1,716 studies, each with one image and one report. All images and reports are present. Some reports are word-for-word identical: 49 of them repeat an earlier one, which matters for ties (section 7).</p>
+<p>The test split was not used. Choosing a teacher on the test split would make the final test result look better than it really is.</p>
+<h3>Models</h3>
+{{table(["Model", "Image encoder", "Text encoder", "Embedding", "How it was used"], [
+["<b>BioViL-T</b> " + cite(2), "Hybrid of a CNN and a transformer", "Trained jointly with the image encoder", "128 numbers", "The embeddings already saved for Phase I, read by " + code("exporters/export_biovilt.py", "def main", "export_biovilt.py")],
+["<b>CXR-CLIP</b> " + cite(10), "Swin-Tiny", "BioClinicalBERT", "512 numbers", "Official checkpoint trained on MIMIC-CXR only. Resize and centre crop to 224, up to 256 text tokens. " + code("exporters/export_cxrclip.py", "def load_model", "export_cxrclip.py")],
+["<b>ConVIRT</b> " + cite(11, 12), "ResNet-50", "Biomed RoBERTa", "768 numbers", "BenchX checkpoint. Resize to 256, centre crop to 224, up to 128 text tokens. " + code("exporters/export_convirt.py", "class ConVIRT", "export_convirt.py")]],
+"<b>Table 1.</b> Models tested so far. Every model keeps its own preprocessing, tokenizer and embedding size.")}}
+<p>According to their authors, both candidates were trained on the official MIMIC-CXR training split, so our validation studies should not be in their training data. Their authors may still have used the validation split to pick the final checkpoint, which would favour them slightly.</p>
+
+<h2 id="s4">4. The method, step by step</h2>
+{{pipeline()}}
+<p>The full implementation is one file, <a class="code" href="{{REPO}}/blob/{{SHA}}/teacher_benchmark.py">teacher_benchmark.py</a>. It uses only NumPy. Links beside each step point to the exact lines.</p>
+
+<h3>Step 1. Export the embeddings</h3>
+<p>Each teacher reads the same 1,716 images and reports once. We save the image embeddings, the report embeddings and the study names. The benchmark refuses to run if two files list the studies in a different order, because a mismatch would silently ruin the scores ({{code("teacher_benchmark.py", "study order differs", "order check")}}).</p>
+
+<h3>Step 2. Build the similarity matrix</h3>
+<p>Every embedding is scaled to length 1. Then the similarity of image <i>i</i> and report <i>j</i> is a simple product, called <b>cosine similarity</b>: 1 means the same direction, 0 means unrelated.</p>
+<div class="eq"><math display="block" displaystyle="true"><msub><mi>S</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>=</mo><msub><mi>z</mi><mrow><mtext>image</mtext><mo>,</mo><mi>i</mi></mrow></msub><mo>·</mo><msub><mi>z</mi><mrow><mtext>report</mtext><mo>,</mo><mi>j</mi></mrow></msub></math></div>
+<p>The result is a table with 1,716 rows and 1,716 columns. The correct pairs are on the diagonal.</p>
+<p><b>This is what makes different teachers comparable.</b> BioViL-T uses 128 numbers per embedding and ConVIRT uses 768, so their embeddings cannot be averaged. Their similarity matrices have the same size, so they can be combined. RSKD has the same advantage: it can learn from a teacher with any embedding size.</p>
+
+<h3>Step 3. Measure recall</h3>
+<p>For each image, sort its row from highest to lowest and find the position of the correct report. That position is the rank ({{code("teacher_benchmark.py", "def ranks")}}). <b>R@K</b> is the share of queries whose correct match is in the first K. Rows give image to text, columns give text to image. We compute R@1, R@5 and R@10 in both directions ({{code("teacher_benchmark.py", "def hits")}}) and average the six values into one number, <b>mean recall</b>.</p>
+<p>A model that guesses at random would get 0.06% R@1 and 0.58% R@10 with 1,716 candidates.</p>
+
+<h3>Step 4. Put both teachers on the same scale</h3>
+<p>Teachers use different ranges of scores. One may give almost every pair a value between 0.4 and 0.5, another may spread from 0.1 to 0.8. If we simply add them, the one with the wider spread dominates, even if it is less accurate.</p>
+<p>The fix is to turn each row into probabilities with a <b>softmax</b>, after dividing by a <b>temperature</b> τ:</p>
+<div class="eq"><math display="block" displaystyle="true"><mi>p</mi><mo>(</mo><mi>j</mi><mo>|</mo><mi>i</mi><mo>)</mo><mo>=</mo><mfrac><mrow><mi>exp</mi><mo>(</mo><msub><mi>S</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub><mo>/</mo><mi>τ</mi><mo>)</mo></mrow><mrow><munder><mo>∑</mo><mi>k</mi></munder><mi>exp</mi><mo>(</mo><msub><mi>S</mi><mrow><mi>i</mi><mi>k</mi></mrow></msub><mo>/</mo><mi>τ</mi><mo>)</mo></mrow></mfrac></math></div>
+<p>A small τ stretches small differences into confident probabilities. A large τ flattens them. Each teacher gets its own τ, the one that gives the correct matches the highest probability, which is the same as the lowest InfoNCE loss. We try 40 values between 0.005 and 1 ({{code("teacher_benchmark.py", "def fit_tau")}}). Correcting a model’s confidence with a single number is a standard technique called temperature scaling {{cite(13)}}.</p>
+
+<h3>Step 5. Mix the two teachers</h3>
+<p>The mixed score is a weighted average of the logarithms of the two probabilities ({{code("teacher_benchmark.py", "def fuse")}}):</p>
+<div class="eq"><math display="block" displaystyle="true"><mtext>mixed</mtext><mo>=</mo><mo>(</mo><mn>1</mn><mo>−</mo><mi>α</mi><mo>)</mo><mspace width="2pt"/><mi>log</mi><msub><mi>p</mi><mtext>BioViL-T</mtext></msub><mo>+</mo><mi>α</mi><mspace width="2pt"/><mi>log</mi><msub><mi>p</mi><mtext>candidate</mtext></msub></math></div>
+<p>α is the candidate’s share of the vote. With α = 0 only BioViL-T counts, with α = 1 only the candidate. Averaging logarithms is like multiplying probabilities, so a report scores well only if neither teacher strongly rejects it. This idea is known as a product of experts {{cite(14)}}. We try 21 values of α from 0 to 1 and keep the one with the best mean recall. In text search, a tuned weighted mix of this kind beat a common rank-based method and needed few examples to tune {{cite(15)}}.</p>
+
+<h3>A small worked example</h3>
+<p>These numbers are invented to show the idea. There are three images and three reports, and the correct match is on the diagonal (bold). Teacher A uses a narrow range of scores and Teacher B a wide one.</p>
+{{table(["", "Teacher A: reports 1, 2, 3", "Teacher B: reports 1, 2, 3", "Plain average", "Tuned mix"], [
+["Image 1", "<b>0.50</b>, 0.46, 0.40 (right)", "<b>0.30</b>, 0.60, 0.10 (wrong)", "<b>0.40</b>, 0.53, 0.25 (wrong)", "<b>−0.95</b>, −1.20, −3.95 (right)"],
+["Image 2", "0.45, <b>0.44</b>, 0.43 (wrong)", "0.10, <b>0.80</b>, 0.20 (right)", "0.28, <b>0.62</b>, 0.32 (right)", "−2.13, <b>−0.63</b>, −2.38 (right)"],
+["Image 3", "0.41, 0.42, <b>0.47</b> (right)", "0.20, 0.50, <b>0.60</b> (right)", "0.31, 0.46, <b>0.54</b> (right)", "−2.84, −1.84, <b>−0.34</b> (right)"]],
+"<b>Table 2.</b> Mixing with τ = 0.02 for A, τ = 0.2 for B and α = 0.5. The highest score in a row wins.")}}
+<p>Each teacher makes one mistake. The plain average keeps Teacher B’s mistake on image 1, because B’s scores are more spread out. The tuned mix fixes both. This example is also an automatic test in the repository ({{code("tests/test_benchmark.py", "def test_worked_example", "test_benchmark.py")}}).</p>
+
+<h3>Step 6. Tune on one half, score on the other</h3>
+<p>If τ and α were chosen on the same studies we report, the result would look too good. So the studies are split into two random halves. We tune on the first half and score the second, then swap ({{code("teacher_benchmark.py", "def cross_fitted_fusion")}}). Every study is scored with settings that were chosen without it. While scoring, each query still searches all 1,716 candidates. To check that the result does not depend on one lucky split, we repeat this with 10 other random splits ({{code("teacher_benchmark.py", "def split_stability")}}).</p>
+
+<h3>Step 7. Read the pair</h3>
+{{table(["Measure", "Question it answers", "How it is calculated"], [
+["<b>Pair recall</b> (main ranking)", "How strong is the guidance from both together?", "Mean recall of the mixed scores"],
+["<b>Synergy</b>", "Does the pair beat the better teacher alone?", "Pair recall minus the mean recall of the better single teacher"],
+["<b>95% interval</b>", "Could the gain be luck?", "Bootstrap: draw 1,716 studies with repeats allowed, recompute, repeat 2,000 times, keep the middle 95% " + cite(16) + ". " + code("teacher_benchmark.py", "def boot_ci")],
+["<b>Rescue rate</b>", "When one teacher misses, how often does the other succeed?", "Among queries where the first teacher’s top 10 has no correct match, the share where the second teacher’s does. " + code("teacher_benchmark.py", "def rescue")],
+["<b>Similarity</b>", "Is the second teacher just a copy?", "Spearman correlation between the two similarity matrices, on 500,000 random non-matching pairs. 1 means the same order. " + code("teacher_benchmark.py", "def spearman")]],
+"<b>Table 3.</b> What the benchmark reports for each pair.")}}
+<p>Pair recall and synergy answer different questions, and both are needed. A very strong candidate gives a high pair recall even when BioViL-T contributes nothing. Synergy reveals that case.</p>
+<p>Two further measures are built in but not yet used, because their input files are missing: the rescue rate on our own student, and the agreement with RadGraph findings {{cite(17)}}.</p>
+
+<h2 id="s5">5. Results</h2>
+<h3>Each model alone</h3>
+{{chart_solo()}}
+{{table(["Model", "I2T R@1", "R@5", "R@10", "T2I R@1", "R@5", "R@10", "Mean"],
+[[NAMES[k]] + [f"{v[c]:.1f}" for c in COLS] + [f"<b>{v['mean_recall']:.1f}</b>"] for k, v in SOLO.items()] + [["Exp2 student (Stage 1)"] + [f"{STUDENT[c]:.1f}" for c in COLS] + [f"<b>{student_mean:.1f}</b>"]],
+"<b>Table 4.</b> Recall (%) on 1,716 validation studies. The student’s row comes from the Phase I notebook.", "num")}}
+<p>CXR-CLIP is the only model tested so far that is clearly stronger than our student. ConVIRT is about equal to it. BioViL-T is far below both.</p>
+
+<h3>Pairs</h3>
+{{table(["Pair", "Mean recall", "Synergy", "95% interval", "Weight of the second", "Similarity"],
+[[pair_name(a, b), f"<b>{r['pair_recall']:.1f}</b>", f"{r['synergy']:+.2f}", f"{r['synergy_lo']:+.2f} to {r['synergy_hi']:+.2f}", f"{100 * r['candidate_weight']:.0f}%", f"{r['similarity_to_anchor']:.2f}"] for a, b, r in PAIRS],
+"<b>Table 5.</b> Tuned mix of each pair. Recall in %, synergy in percentage points. The weight is the average of the two halves.", "num")}}
+{{chart_mix()}}
+{{chart_synergy()}}
+<p>Over 10 other random splits, the synergy of BioViL-T + CXR-CLIP stayed between {{f"{BIO['cxrclip']['splits_synergy_min']:+.2f} and {BIO['cxrclip']['splits_synergy_max']:+.2f}"}}, and that of BioViL-T + ConVIRT between {{f"{BIO['convirt_crop']['splits_synergy_min']:+.2f} and {BIO['convirt_crop']['splits_synergy_max']:+.2f}"}}.</p>
+{{table(["First teacher", "Second teacher", "Second rescues first", "First rescues second"],
+[[NAMES[a], NAMES[b], f"{r['rescues_anchor']:.1f}%", f"{r['anchor_rescues_it']:.1f}%"] for a, b, r in PAIRS],
+"<b>Table 6.</b> Rescue rates. The first row reads: of the queries BioViL-T misses, CXR-CLIP finds the stated share.", "num")}}
+
+<h2 id="s6">6. Discussion</h2>
+<h3>CXR-CLIP is the best partner for BioViL-T so far</h3>
+<p>BioViL-T with CXR-CLIP scores {{f"{BIO['cxrclip']['pair_recall'] - BIO['convirt_crop']['pair_recall']:.1f}"}} points higher than BioViL-T with ConVIRT. The synergy of the two pairs is almost the same, and their intervals overlap. So this lead comes from CXR-CLIP being the stronger model, not from it fitting BioViL-T better.</p>
+<h3>BioViL-T adds something, but not much</h3>
+<p>The synergy intervals stay above zero, so BioViL-T does know some things the other teachers do not. The rescue rates show how one-sided the exchange is. CXR-CLIP finds {{f"{BIO['cxrclip']['rescues_anchor']:.0f}"}}% of what BioViL-T misses. BioViL-T finds only {{f"{BIO['cxrclip']['anchor_rescues_it']:.0f}"}}% of what CXR-CLIP misses. The best mix reflects this and gives BioViL-T roughly a fifth to a quarter of the vote.</p>
+<p>We should not read too much into this yet. Retrieval among 1,716 candidates rewards picking the exact report. During distillation, a teacher’s value may also lie in how it scores the other reports, for example by giving similar scores to patients with similar findings. The RadGraph measure is designed to check that, and it still has to be run.</p>
+<h3>Why plain averaging fails</h3>
+<p>The measured temperatures explain the drop. The best τ is about 0.13 for BioViL-T and 0.044 for CXR-CLIP. Within one row, adding raw scores gives the same order as a tuned mix in which each teacher’s share is proportional to its own τ:</p>
+<div class="eq"><math display="block" displaystyle="true"><mtext>share of BioViL-T</mtext><mo>=</mo><mfrac><msub><mi>τ</mi><mtext>BioViL-T</mtext></msub><mrow><msub><mi>τ</mi><mtext>BioViL-T</mtext></msub><mo>+</mo><msub><mi>τ</mi><mtext>CXR-CLIP</mtext></msub></mrow></mfrac><mo>=</mo><mfrac><mn>0.13</mn><mrow><mn>0.13</mn><mo>+</mo><mn>0.044</mn></mrow></mfrac><mo>≈</mo><mn>75</mn><mo>%</mo></math></div>
+<p>So the “equal” average secretly gives the weaker teacher three quarters of the vote, while the best mix gives it about a quarter. That is why recall falls to {{f"{BIO['cxrclip']['raw_average']:.1f}"}}%. Even after both teachers are on the same scale, a 50/50 mix reaches only {{f"{BIO['cxrclip']['equal_mix']:.1f}"}}%, which is below CXR-CLIP alone.</p>
+<p><b>This matters directly for Phase II.</b> A loss that averages the two raw similarity matrices, or adds two RSKD terms with equal weights, risks the same problem. The teachers’ scales have to be matched first, and their weights chosen on validation data or set for each sample.</p>
+<h3>The strongest pair does not include BioViL-T</h3>
+<p>CXR-CLIP with ConVIRT reaches {{f"{CLIP['convirt_crop']['pair_recall']:.1f}"}}% with a synergy of {{f"{CLIP['convirt_crop']['synergy']:+.2f}"}}, more than three times the gain BioViL-T brings. This happens although the two are slightly more alike ({{f"{CLIP['convirt_crop']['similarity_to_anchor']:.2f}"}}) than either is to BioViL-T. Being different is not enough: the second teacher must also be strong enough for its different answers to be right.</p>
+<p>This is evidence for including one run without BioViL-T, as a comparison. It is not a reason to drop BioViL-T, since mixing scores and training a student are different things.</p>
+<h3>Image preparation changes the ranking of a teacher</h3>
+<p>ConVIRT scored {{f"{BIO['convirt_squash']['mean_recall']:.1f}"}}% when images were squashed to a square, as in the BenchX evaluation code. It scored {{f"{BIO['convirt_crop']['mean_recall']:.1f}"}}% with a resize and centre crop, which keeps the body’s proportions and is closer to how it was trained. A teacher should be judged, and later used, with the preparation that suits it best.</p>
+<h3>Why does the student beat BioViL-T?</h3>
+<p>The student does not only copy BioViL-T. InfoNCE also trains it on the true image–report pairs of 211,517 training studies, for exactly this retrieval task. This is also why a teacher’s recall is not a ceiling for the student.</p>
+
+<h2 id="s7">7. Problems found and checks made</h2>
+<h3>The earlier CXR-CLIP result was a loading problem</h3>
+<p>In our earlier test CXR-CLIP looked almost random. The cause was that its <code>encode_image</code> and <code>encode_text</code> functions return features <i>before</i> the final projection layers. Those layers are what place images and reports in one shared space, so without them the two sets of numbers are not comparable. The image normalisation was also the wrong one.</p>
+{{table(["CXR-CLIP", "I2T R@1", "R@5", "R@10"], [
+["Without the projection layers", "0.17", "0.52", "0.76"],
+["With them (" + code("exporters/export_cxrclip.py", "def embed_images", "the fix") + ")", f"{SOLO['cxrclip']['I2T_R@1']:.1f}", f"{SOLO['cxrclip']['I2T_R@5']:.1f}", f"{SOLO['cxrclip']['I2T_R@10']:.1f}"],
+["Published by its authors, on the test split " + cite(10), "21.6", "48.9", "60.2"]],
+"<b>Table 7.</b> Image-to-text recall (%). Our figures are on validation, so a close match is expected but not an exact one.", "num small")}}
+<h3>Other checks</h3>
+<ul>
+<li><b>Same BioViL-T as Phase I.</b> The saved embeddings give the validation recall printed in the Phase I notebook. The largest difference is 0.06 points, caused by ties between identical reports.</li>
+<li><b>Ties count as misses.</b> When two reports are identical, no model can tell them apart. The benchmark counts such ties against every model in the same way.</li>
+<li><b>All weights loaded.</b> Both exporters stop if any weight is missing. This caught a real problem: a newer version of the <code>transformers</code> library renamed the Swin layers, so the old CXR-CLIP names no longer matched ({{code("exporters/export_cxrclip.py", "def rename_swin", "the renaming")}}).</li>
+<li><b>Safe loading.</b> The ConVIRT file also contains training objects that could run code when opened. The exporter reads only the numbers ({{code("exporters/export_convirt.py", "class TensorOnly", "the reader")}}).</li>
+<li><b>Known answers.</b> Automatic tests use invented teachers whose behaviour is known: a complementary teacher must be ranked first, a near-copy must bring no real gain, and a random model must be flagged (<a class="code" href="{{REPO}}/blob/{{SHA}}/tests/test_benchmark.py">tests/test_benchmark.py</a>).</li>
+</ul>
+
+<h2 id="s8">8. Limits</h2>
+<ul>
+<li><b>It predicts, it does not prove.</b> A student may not be able to absorb everything a pair knows. Its training batches also hold 32 studies, not 1,716, so the best temperatures and weights may differ.</li>
+<li><b>The intervals are approximate.</b> The bootstrap redraws the studies being scored. It does not redraw the gallery or repeat the tuning, so the true uncertainty is somewhat larger.</li>
+<li><b>One choice was made on validation.</b> The better of two image preparations was kept for ConVIRT, which favours it slightly.</li>
+<li><b>One dataset.</b> All results are on MIMIC-CXR. They may not hold for reports from other hospitals.</li>
+<li><b>Two measures are missing.</b> RadGraph agreement and the rescue rate on our own student need files that are not on Kaggle yet.</li>
+</ul>
+
+<h2 id="s9">9. What to do next</h2>
+<h3>Short training runs</h3>
+<p>Train on the same 25% of the training set for 3 epochs, with 2 random seeds each, and compare validation recall:</p>
+{{table(["Run", "Teachers", "What it tells us"], [
+["1", "BioViL-T", "The starting point, same as Phase I"],
+["2", "CXR-CLIP", "Whether BioViL-T is needed at all"],
+["3", "BioViL-T + CXR-CLIP", "The main proposal"],
+["4", "CXR-CLIP + ConVIRT", "Whether the strongest pair on paper is also the strongest in training"]],
+"<b>Table 8.</b> Suggested comparison. Only the winner is then trained in full.")}}
+<p>If run 3 beats run 2, BioViL-T has earned its place. If not, that is a useful finding for the report as well.</p>
+<h3>How to combine the teachers in the loss</h3>
+<ol>
+<li>Divide each teacher’s similarity matrix by its own temperature.</li>
+<li>Start from the weights found here, about 20–25% for BioViL-T with CXR-CLIP, rather than 50/50.</li>
+<li>Then try weights that change per sample, giving more say to the teacher that ranks the true pair higher. This follows confidence-aware multi-teacher distillation {{cite(18)}}.</li>
+</ol>
+<h3>Next candidates</h3>
+<p>Google’s EmbeddingGemma for Biomedicine {{cite(19)}} is being tested with the same benchmark. In a trial on 48 studies it loaded correctly and worked well above chance. The full run on all 1,716 studies is in progress, and its results will be added here. CheXficient {{cite(20)}}, trained on the official MIMIC-CXR training split, is a good candidate after that.</p>
+
+<h2 id="s10">10. The code and how to run it</h2>
+{{table(["File", "Purpose"], [
+[f'<a class="code" href="{REPO}/blob/{SHA}/teacher_benchmark.py">teacher_benchmark.py</a>', "The benchmark (steps 2 to 7)"],
+[f'<a class="code" href="{REPO}/tree/{SHA}/exporters">exporters/</a>', "One script per teacher (step 1)"],
+[f'<a class="code" href="{REPO}/tree/main/notebooks">notebooks/run_benchmark.ipynb</a>', "Runs everything on Kaggle, from the raw images to the final tables"],
+[f'<a class="code" href="{REPO}/tree/main/results">results/</a>', "The tables behind this document"],
+[f'<a class="code" href="{REPO}/tree/{SHA}/tests">tests/</a>', "Automatic checks on invented teachers"],
+[f'<a class="code" href="{REPO}/tree/main/docs">docs/</a>', "This document and the script that builds it from the results"]])}}
+<pre>pip install -r requirements.txt
+git clone https://github.com/Soombit-ai/cxr-clip.git
+
+python exporters/export_biovilt.py --csv official_val_data.csv --out biovilt.npz
+python exporters/export_cxrclip.py --repo cxr-clip --ckpt swint_m.tar \
+    --csv official_val_data.csv --image-root images/ --out cxrclip.npz
+python exporters/export_convirt.py --csv official_val_data.csv --image-root images/ \
+    --transform crop --out convirt_crop.npz
+
+python teacher_benchmark.py --anchor biovilt.npz --candidates cxrclip.npz convirt_crop.npz \
+    --splits 10 --out pairs_with_biovilt.csv
+python teacher_benchmark.py --anchor cxrclip.npz --candidates convirt_crop.npz \
+    --splits 10 --out pairs_with_cxrclip.csv</pre>
+<p><b>To test a new teacher</b>, write a script that saves three arrays to an <code>.npz</code> file: <code>img</code> and <code>txt</code> (one row per study) and <code>ids</code> (the <code>image_path</code> column, in the same order). Then add the file to <code>--candidates</code>.</p>
+<p><b>Data rule.</b> MIMIC-CXR may only be shared with people who have signed its agreement. The repository contains code and summary tables only. Images, reports and embeddings must never be added to it, and <a class="code" href="{{REPO}}/blob/main/.gitignore">.gitignore</a> blocks those file types.</p>
+
+<h2 id="s11">11. Full results</h2>
+{{table(["Tuned mix", "I2T R@1", "R@5", "R@10", "T2I R@1", "R@5", "R@10", "Mean"],
+[[pair_name(a, b)] + [f"{r['pair_' + c]:.2f}" for c in COLS] + [f"<b>{r['pair_recall']:.2f}</b>"] for a, b, r in PAIRS + [("biovilt", "convirt_squash", BIO["convirt_squash"])]],
+"<b>Table 9.</b> Recall (%) of every pair, by direction.", "num")}}
+{{table(["Pair", "Better alone", "Raw average", "50/50 after scaling", "Tuned mix", "Synergy over 10 splits (min to max)"],
+[[pair_name(a, b), f"{r['pair_recall'] - r['synergy']:.2f}", f"{r['raw_average']:.2f}", f"{r['equal_mix']:.2f}", f"<b>{r['pair_recall']:.2f}</b>", f"{r['splits_synergy_min']:+.2f} to {r['splits_synergy_max']:+.2f}"] for a, b, r in PAIRS + [("biovilt", "convirt_squash", BIO["convirt_squash"])]],
+"<b>Table 10.</b> Mean recall (%) for each way of combining two teachers.", "num")}}
+
+<h2 id="s12">12. References</h2>
+<ol class="refs">
+<li id="ref1">Hinton, Vinyals, Dean. Distilling the Knowledge in a Neural Network. 2015. <a href="https://arxiv.org/abs/1503.02531">arXiv:1503.02531</a></li>
+<li id="ref2">Bannur et al. Learning to Exploit Temporal Structure for Biomedical Vision-Language Processing (BioViL-T). 2023. <a href="https://arxiv.org/abs/2301.04558">arXiv:2301.04558</a></li>
+<li id="ref3">Radford et al. Learning Transferable Visual Models From Natural Language Supervision (CLIP). 2021. <a href="https://arxiv.org/abs/2103.00020">arXiv:2103.00020</a></li>
+<li id="ref4">Park et al. Relational Knowledge Distillation. 2019. <a href="https://arxiv.org/abs/1904.05068">arXiv:1904.05068</a></li>
+<li id="ref5">Wisdom of Committee: Distilling from Foundation Model to Specialized Application Model (DiverseDistill). 2024. <a href="https://arxiv.org/abs/2402.14035">arXiv:2402.14035</a></li>
+<li id="ref6">How to Choose Your Teacher (fine-grained recognition). 2026. <a href="https://arxiv.org/abs/2605.15689">arXiv:2605.15689</a></li>
+<li id="ref7">MIGRASCOPE. 2026. <a href="https://arxiv.org/abs/2602.21553">arXiv:2602.21553</a></li>
+<li id="ref8">The Fusion Tax. 2026. <a href="https://arxiv.org/abs/2610.30612">arXiv:2610.30612</a></li>
+<li id="ref9">Johnson et al. MIMIC-CXR-JPG, a large publicly available database of labeled chest radiographs. 2019. <a href="https://arxiv.org/abs/1901.07042">arXiv:1901.07042</a></li>
+<li id="ref10">You et al. CXR-CLIP: Toward Large Scale Chest X-ray Language-Image Pre-training. 2023. <a href="https://arxiv.org/abs/2310.13292">arXiv:2310.13292</a></li>
+<li id="ref11">Zhang et al. Contrastive Learning of Medical Visual Representations from Paired Images and Text (ConVIRT). 2020. <a href="https://arxiv.org/abs/2010.00747">arXiv:2010.00747</a></li>
+<li id="ref12">BenchX: A Unified Benchmark Framework for Medical Vision-Language Pretraining on Chest X-Rays. 2024. <a href="https://arxiv.org/abs/2410.21969">arXiv:2410.21969</a></li>
+<li id="ref13">Guo et al. On Calibration of Modern Neural Networks. 2017. <a href="https://arxiv.org/abs/1706.04599">arXiv:1706.04599</a></li>
+<li id="ref14">Hinton. Products of Experts. 1999. <a href="https://www.cs.utoronto.ca/~hinton/absps/icann-99.pdf">cs.utoronto.ca</a></li>
+<li id="ref15">Bruch et al. An Analysis of Fusion Functions for Hybrid Retrieval. 2022. <a href="https://arxiv.org/abs/2210.11934">arXiv:2210.11934</a></li>
+<li id="ref16">Sakai. Evaluating Information Retrieval Metrics Based on Bootstrap Hypothesis Tests. <a href="https://www.jstage.jst.go.jp/article/imt/2/4/2_4_1062/_article/-char/en">J-STAGE</a></li>
+<li id="ref17">Jain et al. RadGraph: Extracting Clinical Entities and Relations from Radiology Reports. 2021. <a href="https://arxiv.org/abs/2106.14463">arXiv:2106.14463</a></li>
+<li id="ref18">Confidence-Aware Multi-Teacher Knowledge Distillation (CA-MKD). 2022. <a href="https://arxiv.org/abs/2201.00007">arXiv:2201.00007</a></li>
+<li id="ref19">Google. EmbeddingGemma for Biomedicine, model card. 2026. <a href="https://huggingface.co/google/embeddinggemma-biomed">huggingface.co</a></li>
+<li id="ref20">Stanford AIMI. CheXficient, model card. <a href="https://huggingface.co/StanfordAIMI/CheXficient">huggingface.co</a></li>
+</ol>
+<p class="refs">Figures quoted from other papers were read with automated tools. Check them against the originals before citing them in a publication.</p>
+</body></html>
